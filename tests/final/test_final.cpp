@@ -110,6 +110,46 @@ TEST(lru_evicts_least_recently_used) {
     CHECK_EQ(c.stats().evictions, std::size_t{1});
 }
 
+TEST(lru_get_refreshes_and_update_no_evict) {
+    LruCache<std::string, int> cache(3);
+    cache.put("a", 1); cache.put("b", 2); cache.put("c", 3);
+    REQUIRE(cache.get("a") != nullptr);
+    CHECK_EQ(cache.keys_mru_to_lru(), (std::vector<std::string>{"a", "c", "b"}));
+    cache.put("c", 30);
+    CHECK_EQ(*cache.get("c"), 30);
+    CHECK_EQ(cache.size(), std::size_t{3});
+    CHECK_EQ(cache.stats().evictions, std::size_t{0});
+    CHECK_EQ(cache.keys_mru_to_lru(), (std::vector<std::string>{"c", "a", "b"}));
+}
+
+TEST(lru_capacity_0_and_1) {
+    LruCache<std::string, int> zero(0);
+    zero.put("x", 1);
+    CHECK(zero.get("x") == nullptr);
+    CHECK_EQ(zero.size(), std::size_t{0});
+    CHECK_EQ(zero.stats().evictions, std::size_t{0});
+
+    LruCache<std::string, int> one(1);
+    one.put("a", 1); one.put("b", 2);
+    CHECK(!one.contains("a"));
+    CHECK(one.contains("b"));
+    CHECK_EQ(one.stats().evictions, std::size_t{1});
+}
+
+TEST(lru_erase_head_middle_tail_and_stats) {
+    LruCache<std::string, int> cache(4);
+    cache.put("a", 1); cache.put("b", 2); cache.put("c", 3); cache.put("d", 4);
+    CHECK(cache.erase("d")); // head
+    CHECK_EQ(cache.keys_mru_to_lru(), (std::vector<std::string>{"c", "b", "a"}));
+    CHECK(cache.erase("b")); // middle
+    CHECK_EQ(cache.keys_mru_to_lru(), (std::vector<std::string>{"c", "a"}));
+    CHECK(cache.erase("a")); // tail
+    CHECK_EQ(cache.keys_mru_to_lru(), (std::vector<std::string>{"c"}));
+    CHECK(!cache.erase("missing"));
+    CHECK_EQ(cache.stats().hits, std::size_t{0});
+    CHECK_EQ(cache.stats().misses, std::size_t{0});
+}
+
 // Example 3 (bst): removing a node with two children keeps the tree sorted,
 // keeps every other record, and lowers size() by exactly one.
 TEST(bst_remove_two_children) {
@@ -140,6 +180,24 @@ TEST(ctx_spec_example) {
     CHECK_EQ(p.keep, (std::vector<std::size_t>{0, 1, 4, 6, 7}));
     CHECK_EQ(p.total_tokens, std::size_t{50});
     CHECK(!p.over_budget);
+}
+
+TEST(ctx_protected_survive_over_budget) {
+    std::vector<ContextItem> items{
+        {Role::System, 10, false}, {Role::Tool, 5, false},
+        {Role::User, 10, true}, {Role::Assistant, 7, false}};
+    const ContextPlan plan = select_context(items, 15, 1);
+    CHECK_EQ(plan.keep, (std::vector<std::size_t>{0, 2, 3}));
+    CHECK_EQ(plan.total_tokens, std::size_t{27});
+    CHECK(plan.over_budget);
+}
+
+TEST(ctx_fits_keeps_everything) {
+    std::vector<ContextItem> items{{Role::User, 2, false}, {Role::Assistant, 3, false}};
+    const ContextPlan plan = select_context(items, 5, 0);
+    CHECK_EQ(plan.keep, (std::vector<std::size_t>{0, 1}));
+    CHECK_EQ(plan.total_tokens, std::size_t{5});
+    CHECK(!plan.over_budget);
 }
 
 // =========================================================================
