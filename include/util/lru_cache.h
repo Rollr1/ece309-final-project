@@ -49,14 +49,13 @@ public:
     //      pointer to its value (valid until the next put/erase/clear).
     // Miss: counts a miss and returns nullptr.
     const Value* get(const Key& key) {
-        auto it = map_.find(key);
-        if (it == map_.end()) {
-            ++stats_.misses;
-            return nullptr;
-        }
-        ++stats_.hits;
-        move_to_front(it->second);
-        return &it->second->value;
+        // TODO
+        // Clue: look keys up with  auto it = map_.find(key);  and compare
+        // with map_.end(). Do NOT use map_[key] to look up: on a miss it
+        // INSERTS the key (with a nullptr node), size() grows, and a later
+        // put() crashes far away from the real bug.
+        (void)key;
+        return nullptr;
     }
 
     // Key present: replaces its value and marks it most recently used (no
@@ -65,52 +64,39 @@ public:
     //   (counting one eviction), then inserts the new entry as most recently
     //   used. With capacity 0, does nothing.
     void put(const Key& key, Value value) {
-        if (capacity_ == 0) return;
-        auto it = map_.find(key);
-        if (it != map_.end()) {
-            it->second->value = std::move(value);
-            move_to_front(it->second);
-            return;
-        }
-        if (map_.size() == capacity_) {
-            Node* victim = tail_;
-            unlink(victim);
-            map_.erase(victim->key);
-            delete victim;
-            ++stats_.evictions;
-        }
-        Node* node = new Node{key, std::move(value), nullptr, nullptr};
-        push_front(node);
-        map_.emplace(node->key, node);
+        // TODO
+        // Clue (eviction): victim = tail_; unlink it; erase victim->key from
+        // the map; THEN delete victim. Reading victim->key after delete is a
+        // heap-use-after-free (ASan may show it as a SEGV inside hashtable
+        // code: look for the first stack frame in lru_cache.h).
+        // Clue: create nodes with  new Node{key, std::move(value), nullptr, nullptr}.
+        (void)key;
+        (void)value;
     }
 
     // True if the key is cached. Does NOT change recency or stats.
     bool contains(const Key& key) const {
-        return map_.find(key) != map_.end();
+        // TODO
+        // Clue: this function is const, so map_[key] does not even compile
+        // ("discards qualifiers"). Use map_.find(key) != map_.end() or
+        // map_.count(key).
+        (void)key;
+        return false;
     }
 
     // Removes the key if present (not an eviction). Returns whether it was.
     bool erase(const Key& key) {
-        auto it = map_.find(key);
-        if (it == map_.end()) return false;
-        Node* node = it->second;
-        unlink(node);
-        map_.erase(it);
-        delete node;
-        return true;
+        // TODO
+        (void)key;
+        return false;
     }
 
     // Removes every entry. Stats are kept.
     void clear() {
-        Node* node = head_;
-        while (node != nullptr) {
-            Node* next = node->next;
-            delete node;
-            node = next;
-        }
-        head_ = nullptr;
-        tail_ = nullptr;
-        map_.clear();
+        // TODO: delete every node, empty the map, reset head_/tail_.
+        // Clue: save n->next in a local BEFORE  delete n;  a loop like
+        //   for (Node* n = head_; n; n = n->next) delete n;
+        // reads n->next from freed memory.
     }
 
     std::size_t size() const noexcept { return map_.size(); }
@@ -133,27 +119,13 @@ private:
         Node* next;
     };
 
-    void unlink(Node* node) noexcept {
-        if (node->prev != nullptr) node->prev->next = node->next;
-        else head_ = node->next;
-        if (node->next != nullptr) node->next->prev = node->prev;
-        else tail_ = node->prev;
-    }
-
-    void push_front(Node* node) noexcept {
-        node->prev = nullptr;
-        node->next = head_;
-        if (head_ != nullptr) head_->prev = node;
-        else tail_ = node;
-        head_ = node;
-    }
-
-    void move_to_front(Node* node) noexcept {
-        if (node != head_) {
-            unlink(node);
-            push_front(node);
-        }
-    }
+    // ===== YOUR HELPERS AND MEMBERS =====
+    // Suggested helpers: unlink(Node*), push_front(Node*), move_to_front(Node*).
+    // Clue for unlink(n): four cases. If n has a prev, prev->next skips n,
+    // otherwise n was head_ and head_ moves to n->next. Likewise, if n has
+    // a next, next->prev skips n, otherwise n was tail_ and tail_ moves to
+    // n->prev. Unlinking the only node leaves head_ == tail_ == nullptr.
+    // Spec Appendix B lists every pointer write.
 
     std::unordered_map<Key, Node*, Hash> map_;
     Node*       head_ = nullptr;
