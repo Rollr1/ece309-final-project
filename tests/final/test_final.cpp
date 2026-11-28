@@ -163,6 +163,59 @@ TEST(pol_rate_limit_window_boundary) {
     CHECK(p.tracked() <= 2u);
 }
 
+TEST(pol_each_policy_cases) {
+    CommandRequest req;
+    req.program = "git";
+    req.args = {"status"};
+    AllowlistPolicy allowlist({"git"});
+    CHECK(allowlist.evaluate(req).kind == Decision::Kind::Allow);
+    req.program = "python3";
+    CHECK(allowlist.evaluate(req).kind == Decision::Kind::Deny);
+
+    ArgumentPatternPolicy patterns({";", "rm -rf", ""});
+    req.program = "echo";
+    req.args = {"hello"};
+    CHECK(patterns.evaluate(req).kind == Decision::Kind::Allow); // find() == npos
+    req.args = {"hello;", "world"};
+    CHECK(patterns.evaluate(req).kind == Decision::Kind::Deny);
+
+    ConfirmPolicy confirm({"python3"});
+    req.program = "python3";
+    CHECK(confirm.evaluate(req).kind == Decision::Kind::Ask);
+    req.program = "ls";
+    CHECK(confirm.evaluate(req).kind == Decision::Kind::Allow);
+}
+
+TEST(pol_chain_short_circuit_calls) {
+    PolicyChain chain;
+    auto allow = std::make_unique<FixedPolicy>(Decision::Kind::Allow, "allow");
+    auto deny = std::make_unique<FixedPolicy>(Decision::Kind::Deny, "deny");
+    auto later = std::make_unique<FixedPolicy>(Decision::Kind::Allow, "later");
+    FixedPolicy* allow_ptr = allow.get();
+    FixedPolicy* deny_ptr = deny.get();
+    FixedPolicy* later_ptr = later.get();
+    REQUIRE(chain.add(std::move(allow)));
+    REQUIRE(chain.add(std::move(deny)));
+    REQUIRE(chain.add(std::move(later)));
+    CommandRequest req;
+    Decision result = chain.evaluate(req);
+    CHECK(result.kind == Decision::Kind::Deny);
+    CHECK_EQ(result.policy, std::string("deny"));
+    CHECK_EQ(allow_ptr->calls, 1);
+    CHECK_EQ(deny_ptr->calls, 1);
+    CHECK_EQ(later_ptr->calls, 0);
+}
+
+TEST(pol_nested_chain_keeps_leaf_name) {
+    auto inner = std::make_unique<PolicyChain>();
+    REQUIRE(inner->add(std::make_unique<FixedPolicy>(Decision::Kind::Deny, "leaf")));
+    PolicyChain outer;
+    REQUIRE(outer.add(std::move(inner)));
+    Decision result = outer.evaluate(CommandRequest{});
+    CHECK(result.kind == Decision::Kind::Deny);
+    CHECK_EQ(result.policy, std::string("leaf"));
+}
+
 // Example 6 (pol): first Deny wins and later policies are not asked; with no
 // Deny, the FIRST Ask is returned unchanged.
 TEST(pol_chain_first_deny_stops_first_ask_wins) {
