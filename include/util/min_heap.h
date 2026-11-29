@@ -1,22 +1,4 @@
-// include/util/min_heap.h
-//
-// YOU IMPLEMENT (this whole file; it is a template, so the code lives in the
-// header). Spec §4.1.
-//
-// A binary MIN-heap stored in an array (a std::vector), plus top_k(), which
-// uses a size-k min-heap to pick the k largest items in O(n log k).
-//
-// Rules for this file:
-//   * Write sift-up and sift-down yourself.
-//   * Do NOT use std::priority_queue, std::make_heap / push_heap / pop_heap /
-//     sort_heap, std::sort / stable_sort / partial_sort / nth_element, or
-//     std::set / multiset / map / multimap (full list: spec §7.3).
-//   * std::vector is fine as the storage array; std::swap, std::reverse and
-//     std::pair are fine too.
-//
-// `Less` is a "less-than" function object, exactly like the one std::sort
-// takes: less(a, b) is true when a should come before b. The heap keeps the
-// SMALLEST element (by less) at the top.
+// min heap + top_k. smallest under Less sits at the root
 
 #pragma once
 #include <algorithm>
@@ -31,31 +13,27 @@ class MinHeap {
 public:
     explicit MinHeap(Less less = Less()) : less_(std::move(less)) {}
 
-    // Adds value. O(log n).
     void push(T value) {
         data_.push_back(std::move(value));
         sift_up(data_.size() - 1);
     }
 
-    // The smallest element. Throws std::out_of_range if empty. O(1).
     const T& top() const {
         if (empty()) throw std::out_of_range("MinHeap::top on empty heap");
         return data_.front();
     }
 
-    // Removes and returns the smallest element. Throws std::out_of_range if
-    // empty. O(log n).
     T pop() {
         if (empty()) throw std::out_of_range("MinHeap::pop on empty heap");
-        T result = std::move(data_.front());
-        if (data_.size() == 1) {
+        T smallest = std::move(data_.front());
+        if (data_.size() == 1) {  // size 1 -> dont self move
             data_.pop_back();
-            return result;
+            return smallest;
         }
         data_.front() = std::move(data_.back());
         data_.pop_back();
         sift_down(0);
-        return result;
+        return smallest;
     }
 
     std::size_t size() const noexcept { return data_.size(); }
@@ -89,12 +67,7 @@ private:
     Less           less_;
 };
 
-// Returns the k LARGEST items of `items` (by `less`), largest first.
-//   * k == 0 or items empty -> empty result
-//   * k >= items.size()     -> every item, largest first
-// Must keep a MinHeap of at most k items (the k largest seen so far, with
-// the smallest of them on top), so it runs in O(n log k) time and O(k) extra
-// space. Items that compare equal may come out in any order.
+// heap holds best k so far, root = weakest one (the one to beat)
 template <typename T, typename Less = std::less<T>>
 std::vector<T> top_k(const std::vector<T>& items, std::size_t k, Less less = Less()) {
     if (k == 0 || items.empty()) return {};

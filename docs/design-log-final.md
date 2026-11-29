@@ -1,39 +1,40 @@
-# Final Project Design Log
-**Author:** <your name> · **P2 code used:** <my own | instructor reference> · **P3 code used:** <my own | instructor reference>
-**Tools used:** <AI assistants / other tools, and what you used them for>
+# Final project design log (review draft)
 
-<!-- 700–1,000 words. An argument, not a diary: say what you decided, what
-     you rejected, and what evidence backs it up. Paste the numbers your
-     tests print. Delete these comments before submitting. -->
+Author: Noah
+P2/P3 code: starter project files. 
 
-## 1. LRU cache: why get and put are O(1)
-<!-- List every pointer change in (a) a get() hit on a middle node and
-     (b) a put() that evicts. Then argue O(1). -->
+This draft covers the first two work blocks. Sections 3, 4, 5 and 7 need results from later work before this becomes the final 700 to 1,000 word log.
 
-## 2. Heap and top_k
-<!-- Why is top_k O(n log k)? One measurement against a full sort. -->
+## 1. LRU cache: why `get` and `put` are O(1)
 
-## 3. BST height
-<!-- Your printed heights for ids 1..1000 inserted in order vs. shuffled.
-     Why do sequential ids degenerate the tree, what does it do to find(),
-     and what would fix it? -->
+The cache uses two structures: an `unordered_map` from key to node, and a doubly linked list running from most recently used at the head to least recently used at the tail. The map finds a node in expected O(1) time, and since each node already points to its neighbors, moving it or evicting it from the list is O(1) too. I wrote the list by hand instead of using `std::list` so the pointer updates the assignment asks about are visible in the code.
 
-## 4. Three colors in DFS
-<!-- Why gray and black must be different. Give a small graph where a
-     visited/not-visited DFS would report a cycle that is not there. -->
+On a hit for a middle node `n`, `get` looks `n` up in the map and calls `move_to_front`, which first calls `unlink`: `n->prev->next` becomes `n->next`, and `n->next->prev` becomes `n->prev`. Then `push_front` sets `n->prev` to null, points `n->next` at the old head, sets the old head's `prev` to `n`, and makes `n` the new `head_`. The tail stays put for a middle node. That's a fixed number of pointer writes no matter how many entries are cached.
 
-## 5. Inverted index vs. linear scan
-<!-- Your timing table at 100 / 1,000 / 5,000 documents, and what the trend
-     shows. -->
+When `put` gets a new key and the cache is full, the tail is evicted. The code unlinks it, erases its key from the map while the node still exists, and only then deletes it; doing it in the other order would read the key out of freed memory. Then it allocates the new node, pushes it to the head, and adds it to the map. Updating an existing key just replaces the value and moves that node to the head, with no eviction. A capacity of zero returns before allocating anything. All of this is expected O(1), with the usual caveat that `unordered_map` lookups are O(1) on average.
 
-| documents | index (ms/query) | linear (ms/query) |
-|---|---|---|
-| 100 | | |
-| 1,000 | | |
-| 5,000 | | |
+## 2. Heap and `top_k`
+
+`MinHeap` stores its elements in a vector. `push` appends and swaps the new element up while the comparator says it should come before its parent. `pop` saves the root, moves the last element to index 0, shrinks the vector, and sifts down toward the smaller child. Calling `top` or `pop` on an empty heap throws `std::out_of_range`. Every comparison goes through the comparator, so callers can pass a custom ordering and the stored type doesn't need `operator<`.
+
+`top_k` keeps at most `k` items in a min-heap. The root is the weakest of the current best `k`, so an item that doesn't beat it is thrown away in O(1), and one that does replaces the root in O(log k). For `n` items that's O(n log k) time and O(k) extra space. On my macOS sanitizer build, the test with 100,000 seeded random integers took 5,290 microseconds for `top_k` with `k = 10` and 7,177 microseconds for a full sort. That's a single run on one machine, so it only shows the expected direction for this input.
+
+## 3. BST height (pending)
+
+Add the measured heights for IDs 1 to 1,000 inserted in order and shuffled, then explain how sequential IDs turn this unbalanced BST into a chain and how AVL balancing would bound the height.
+
+## 4. Three colors in DFS (pending)
+
+Add the diamond-graph example and explain why a gray node means "on the current path" while a black node means "fully processed."
+
+## 5. Inverted index versus linear scan (pending)
+
+Add the query timings for 100, 1,000 and 5,000 documents once SkillIndex and its timing test are done.
 
 ## 6. Threat model
-<!-- 3–5 sentences: what does the default policy chain defend against, and
-     what does it NOT? (Hint: python3 is on the allowlist.) -->
 
-## 7. What I would design differently
+The policy chain can reject commands whose program isn't on the allowlist, block command lines containing configured substrings, ask for confirmation before selected programs, and cap how many commands run in a time window. That cuts down on accidental or explicitly banned commands. It does nothing about an interpreter that is allowed: if `python3` is on the allowlist, `python3 -c ...` can do anything the interpreter and environment permit. So the chain is a guardrail on command requests, and it shouldn't be mistaken for a sandbox around arbitrary code.
+
+## 7. Design change (pending)
+
+Describe one design decision I'd change after finishing the remaining data structures and integration work, with the implementation or test evidence behind it.

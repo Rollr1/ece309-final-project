@@ -37,9 +37,9 @@ Decision ConfirmPolicy::evaluate(const CommandRequest& req) {
 RateLimitPolicy::RateLimitPolicy(std::size_t max_commands, double window_seconds, const Clock& clock)
     : max_(max_commands), window_(window_seconds), clock_(clock) {}
 
-Decision RateLimitPolicy::evaluate(const CommandRequest& req) {
-    (void)req;
+Decision RateLimitPolicy::evaluate(const CommandRequest& /*req*/) {
     const double now = clock_.now_seconds();
+    // >= not > , exactly window_ old is out (see boundary test)
     while (!times_.empty() && now - times_.front() >= window_) times_.pop();
     if (times_.size() >= max_)
         return Decision::deny("rate limit exceeded", name());
