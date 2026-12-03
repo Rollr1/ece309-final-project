@@ -1,54 +1,90 @@
-// src/memory/memory_index.cpp — YOU IMPLEMENT. Spec §4.3.
-
 #include "memory/memory_index.h"
 
-MemoryIndex::~MemoryIndex() {
-    // TODO: free every node (post-order: both children before the node).
-    (void)root_;
-}
+#include <utility>
+
+MemoryIndex::~MemoryIndex() { clear(); }
 
 bool MemoryIndex::insert(MemoryRecord rec) {
-    // TODO: walk down from root_ (smaller ids left, larger right). Equal id:
-    // return false and change nothing. Otherwise attach a new Node where the
-    // walk fell off the tree, ++count_, return true.
-    // Clue: memory ids arrive as 1, 2, 3, ..., so the tree is one long right
-    // spine. A loop handles 5,000 nodes easily; so does recursion.
-    (void)rec;
-    return false;
+    Node** place = &root_;
+    while (*place != nullptr) {
+        if (rec.id == (*place)->rec.id) return false;
+        if (rec.id < (*place)->rec.id) place = &(*place)->left;
+        else place = &(*place)->right;
+    }
+
+    *place = new Node{std::move(rec), nullptr, nullptr};
+    ++count_;
+    return true;
 }
 
 const MemoryRecord* MemoryIndex::find(std::uint64_t id) const {
-    // TODO
-    (void)id;
+    const Node* current = root_;
+    while (current != nullptr) {
+        if (id == current->rec.id) return &current->rec;
+        if (id < current->rec.id) current = current->left;
+        else current = current->right;
+    }
     return nullptr;
 }
 
 bool MemoryIndex::remove(std::uint64_t id) {
-    // TODO: leaf, one child, two children (use the in-order successor or
-    // predecessor). Spec Appendix C draws all three.
-    // Clue: the successor (leftmost node of the right subtree) has no left
-    // child but MAY have a right child: that child takes its place.
-    // Clue: --count_ exactly once per successful remove. Counting inside
-    // the helper AND here double-counts the two-children case.
-    // Clue: when the removed node is the root, root_ itself must change.
-    (void)id;
-    return false;
+    Node** place = &root_;
+    while (*place != nullptr && (*place)->rec.id != id) {
+        if (id < (*place)->rec.id) place = &(*place)->left;
+        else place = &(*place)->right;
+    }
+    if (*place == nullptr) return false;
+
+    Node* target = *place;
+    if (target->left != nullptr && target->right != nullptr) {
+        // copy the next id over, then unlink that next node from its old spot
+        Node** next = &target->right;
+        while ((*next)->left != nullptr) next = &(*next)->left;
+        target->rec = std::move((*next)->rec);
+        Node* old_next = *next;
+        *next = old_next->right;
+        delete old_next;
+    } else {
+        *place = target->left != nullptr ? target->left : target->right;
+        delete target;
+    }
+    --count_;
+    return true;
 }
 
 std::size_t MemoryIndex::size() const noexcept { return count_; }
 
-std::size_t MemoryIndex::height() const {
-    // TODO: empty tree = 0, one node = 1, otherwise 1 + the taller child.
-    return 0;
+std::size_t MemoryIndex::height() const { return height_of(root_); }
+
+std::size_t MemoryIndex::height_of(const Node* node) {
+    if (node == nullptr) return 0;
+    const std::size_t left_height = height_of(node->left);
+    const std::size_t right_height = height_of(node->right);
+    return 1 + (left_height > right_height ? left_height : right_height);
 }
 
-void MemoryIndex::for_each_in_order(const std::function<void(const MemoryRecord&)>& fn) const {
-    // TODO: left subtree, then fn(node->rec), then right subtree.
-    (void)fn;
+void MemoryIndex::in_order(
+    const Node* node, const std::function<void(const MemoryRecord&)>& fn) {
+    if (node == nullptr) return;
+    in_order(node->left, fn);
+    fn(node->rec);
+    in_order(node->right, fn);
+}
+
+void MemoryIndex::for_each_in_order(
+    const std::function<void(const MemoryRecord&)>& fn) const {
+    in_order(root_, fn);
+}
+
+void MemoryIndex::destroy(Node* node) {
+    if (node == nullptr) return;
+    destroy(node->left);
+    destroy(node->right);
+    delete node;
 }
 
 void MemoryIndex::clear() {
-    // TODO
-    // Clue: after freeing the nodes, set root_ = nullptr and count_ = 0, or
-    // the destructor frees them a second time.
+    destroy(root_);
+    root_ = nullptr;
+    count_ = 0;
 }
