@@ -39,6 +39,7 @@
 #include "util/min_heap.h"
 
 #include <cstdint>
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <memory>
@@ -164,6 +165,44 @@ TEST(bst_remove_two_children) {
     REQUIRE(t.find(80) != nullptr);
     CHECK_EQ(t.find(80)->text, std::string("m80"));
     CHECK_EQ(t.size(), std::size_t{4});
+}
+
+TEST(bst_remove_leaf_one_child_and_root) {
+    MemoryIndex tree;
+    for (std::uint64_t id : {50, 30, 70, 40, 80})
+        REQUIRE(tree.insert(MemoryRecord{id, std::to_string(id)}));
+
+    REQUIRE(tree.remove(40)); // leaf
+    CHECK(tree.find(40) == nullptr);
+    REQUIRE(tree.insert(MemoryRecord{40, "40"}));
+    REQUIRE(tree.remove(30)); // one child takes its spot
+    CHECK(tree.find(30) == nullptr);
+    REQUIRE(tree.find(40) != nullptr);
+    REQUIRE(tree.remove(50)); // root has two children here
+
+    std::vector<std::uint64_t> ids;
+    tree.for_each_in_order([&](const MemoryRecord& record) { ids.push_back(record.id); });
+    CHECK_EQ(ids, (std::vector<std::uint64_t>{40, 70, 80}));
+    CHECK_EQ(tree.size(), std::size_t{3});
+}
+
+TEST(bst_height_sequential_and_shuffled) {
+    MemoryIndex ordered;
+    MemoryIndex shuffled;
+    std::vector<std::uint64_t> ids(1000);
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        ids[i] = static_cast<std::uint64_t>(i + 1);
+        REQUIRE(ordered.insert(MemoryRecord{ids[i], "x"}));
+    }
+    std::mt19937 rng(309);
+    std::shuffle(ids.begin(), ids.end(), rng);
+    for (const std::uint64_t id : ids)
+        REQUIRE(shuffled.insert(MemoryRecord{id, "x"}));
+
+    CHECK_EQ(ordered.height(), std::size_t{1000});
+    CHECK(shuffled.height() < ordered.height());
+    std::printf("bst height (1,000 ids): ordered %zu; shuffled %zu\n",
+                ordered.height(), shuffled.height());
 }
 
 // Example 4 (ctx): the worked example in spec §4.4.

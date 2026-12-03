@@ -19,9 +19,11 @@ When `put` gets a new key and the cache is full, the tail is evicted. The code u
 
 `top_k` keeps at most `k` items in a min-heap. The root is the weakest of the current best `k`, so an item that doesn't beat it is thrown away in O(1), and one that does replaces the root in O(log k). For `n` items that's O(n log k) time and O(k) extra space. On my macOS sanitizer build, the test with 100,000 seeded random integers took 5,290 microseconds for `top_k` with `k = 10` and 7,177 microseconds for a full sort. That's a single run on one machine, so it only shows the expected direction for this input.
 
-## 3. BST height (pending)
+## 3. BST height
 
-Add the measured heights for IDs 1 to 1,000 inserted in order and shuffled, then explain how sequential IDs turn this unbalanced BST into a chain and how AVL balancing would bound the height.
+I inserted ids 1 through 1,000 in order and got a height of 1,000. With the same ids shuffled using seed 309, the height was 28. These numbers came from the `bst_height_sequential_and_shuffled` test on my Mac build. The shuffled result can vary with the C++ library's shuffle implementation, so 28 is just the measurement from this run.
+
+The ordered inserts always go to the right because each new id is larger than the last one. That makes the tree act like a linked list, so `find` can check every node and take O(n) time. Shuffling makes the shape less lopsided for this input, but it does not guarantee a balanced tree. An AVL tree would rotate after inserts and removes to keep the height around O(log n), which would make the lookup time more predictable.
 
 ## 4. Three colors in DFS (pending)
 
