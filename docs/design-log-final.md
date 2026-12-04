@@ -10,6 +10,8 @@ I wrote the review questions and answers in [structures-review.md](structures-re
 
 I use a hash map to find each node and a doubly linked list to track recent use. A hit moves its node to the head. Both steps take expected O(1) time. When I evict the tail, I erase its map entry before deleting the node because its key is stored there. If it was the only node, both list pointers become null.
 
+For a middle-node hit, I connect the old previous node to the old next node, then connect the old next node back to the previous one. I set the hit node's `prev` to null and its `next` to the old head, then point the old head back to it and update `head_`. The tail stays where it was. When `put` evicts, I move `tail_` to its previous node and clear that node's `next`. I erase the map entry while the victim key is still available, then delete it. The new node points to the old head, the old head points back to it, and `head_` changes. If the list was empty, I also set `tail_`. These are a fixed number of pointer changes, whatever the list size.
+
 ## 2. Heap and top_k
 
 My heap stores values in a vector. Sift-up swaps a new value with its parent while it is smaller. Sift-down moves the last value to the root, then swaps it with the smaller child. For `[1, 3, 5, 4, 6]`, pushing 2 swaps it with 5 and stops at 1. Popping 1 moves 6 to the root, then swaps it with 3 and 4.
