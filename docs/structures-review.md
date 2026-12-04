@@ -6,6 +6,8 @@ These are short worked explanations for the implementation in this repo. The exa
 
 I used Claude Opus 5.5 to ask these review questions, then wrote out examples while checking them against the code and spec.
 
+For the Linux check, I asked Codex to build and run the project in Docker on my Mac with sanitizers enabled.
+
 ### MinHeap and top_k
 
 - "Explain how sift-up and sift-down work in my heap, using the array `[1, 3, 5, 4, 6]` as an example."

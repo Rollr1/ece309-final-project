@@ -2,48 +2,46 @@
 
 Author: Noah
 P2/P3 code: my own project files.
-Tools: Codex helped with code review, and Claude Opus 5.5 was used to ask review questions. CMake and AppleClang built the project. ctest ran the test suites.
+Tools: I used Codex for code review and Claude Opus 5.5 to ask review questions. I built on macOS with CMake and AppleClang. I also used Docker Desktop on my Mac to build and test in Ubuntu 24.04 with GCC 13.3. The Linux build used AddressSanitizer and UndefinedBehaviorSanitizer, with warnings treated as errors. All four ctest groups passed on macOS and Linux.
+
+I wrote the review questions and answers in [structures-review.md](structures-review.md).
 
 ## 1. LRU cache
 
-The cache uses a hash map from each key to its node, plus a doubly linked list ordered from most recently used at `head_` to least recently used at `tail_`. The map finds a node in expected O(1), and the list can move or unlink that known node with a fixed number of pointer changes.
-
-On a `get` hit for a middle node `n`, `unlink` makes `n->prev->next` point to `n->next` and makes `n->next->prev` point to `n->prev`. Then `push_front` sets `n->prev` to null and `n->next` to the old head, sets the old head's `prev` to `n`, and updates `head_` to `n`. The tail does not move in this case.
-
-When `put` evicts the tail, the old tail's previous node becomes the new `tail_`, and its `next` becomes null. If it was the only node, both `head_` and `tail_` become null. The code erases the victim's map entry before deleting it because the key lives inside that node. The new node then gets `prev = nullptr` and `next = head_`. The old head's `prev` points to it, `head_` moves to it, and an empty list also sets `tail_` to it. Each operation does a fixed amount of list work, so both are expected O(1), based on average O(1) hash lookup.
+I use a hash map to find each node and a doubly linked list to track recent use. A hit moves its node to the head. Both steps take expected O(1) time. When I evict the tail, I erase its map entry before deleting the node because its key is stored there. If it was the only node, both list pointers become null.
 
 ## 2. Heap and top_k
 
-`MinHeap` stores values in a vector. Sift-up compares a new value with its parent and swaps upward while it is smaller. Sift-down moves the last value to the root, then swaps with the smaller child until the heap property is restored. For example, `top_k({5, 1, 9, 3, 7}, 2)` keeps 5 and 1, replaces 1 with 9, skips 3, and replaces 5 with 7. The min-heap root is the weakest of the current best two, so it is the threshold to beat. Popping returns the kept values smallest-first, then reversing makes the result largest-first.
+My heap stores values in a vector. Sift-up swaps a new value with its parent while it is smaller. Sift-down moves the last value to the root, then swaps it with the smaller child. For `[1, 3, 5, 4, 6]`, pushing 2 swaps it with 5 and stops at 1. Popping 1 moves 6 to the root, then swaps it with 3 and 4.
 
-The heap never holds more than `k` elements. Each input value causes at most one O(log k) insertion or replacement, so the total is O(n log k), with O(k) extra space. Sorting all n inputs would be O(n log n). In one local run on 100,000 seeded integers with `k = 10`, `top_k` took 5,290 microseconds and full sort took 7,177 microseconds. This is one run, not a general benchmark.
+`top_k` keeps at most k values, so its work is O(n log k) and its extra space is O(k). The min-heap root is the smallest of the current largest candidates. I timed 100,000 seeded integers with k = 10: `top_k` took 5,290 microseconds and sorting took 7,177. That is one local run, not a general benchmark.
 
 ## 3. BST height
 
-Inserting ids 1 through 1,000 in order gave height 1,000. Shuffling the same ids with seed 309 gave height 28. These are from the `bst_height_sequential_and_shuffled` test on my Mac build. Increasing ids always go right, so the unbalanced tree becomes a chain. `find` can then visit all n nodes, which is O(n). AVL rotations would keep the height O(log n), making lookup more predictable.
+I inserted ids 1 through 1,000 in order and got height 1,000. With the same ids shuffled using seed 309, height was 28. Ordered inserts make a chain, so `find` can take O(n). An AVL tree would rotate after updates and keep height, and lookup, at O(log n).
 
-## 4. Three colors in DFS
+## 4. DFS colors
 
-On the diamond `a>b, a>c, b>d, c>d`, DFS marks `a`, then `b`, then `d` gray as each enters the current path. `d` has no requirements, so it turns black and is appended. Then `b` turns black. DFS visits `c`, which reaches black `d` and skips it because that dependency is already finished. The final post-order is `{d, b, c, a}`.
+For `a>b, a>c, b>d, c>d`, DFS finishes `d`, then `b`, then `c`, then `a`. The output is `{d, b, c, a}`. Gray means a node is on the current path. Black means its requirements are done. In the diamond, the second visit to `d` finds a black node, not a cycle.
 
-Gray means a node is on the current path, so an edge back to gray is a cycle. Black means its requirements are done. With only visited/not-visited colors, the second visit to `d` in the diamond could be mistaken for a cycle. For `a>b, a>c, c>a`, `b` is already black when DFS finds the edge back to gray `a`, so the cycle message is `cycle: a -> c -> a`, with no `b`.
+For `a>b, a>c, c>a`, `b` is already finished when DFS follows `c` back to gray `a`. The cycle is `a -> c -> a`.
 
 ## 5. Inverted index timing
 
-I generated documents with a group and value word, adding `needle` to every hundredth document. The query was `needle group7`. I built the index before timing and ran each search 20 times. These are average microseconds per query from the local AppleClang build with project sanitizers enabled.
+I made documents with group and value words, adding `needle` to every hundredth document. I built the index first, then averaged 20 searches for `needle group7` on my Mac with sanitizers enabled.
 
-| Documents | SkillIndex search | linear_search |
+| Documents | SkillIndex | linear_search |
 |---:|---:|---:|
 | 100 | 27.29 us | 1,327.45 us |
 | 1,000 | 81.30 us | 12,897.36 us |
 | 5,000 | 245.77 us | 64,744.58 us |
 
-Both methods return the same results in the timing test. The index gets slower as its posting lists grow, but it only visits entries for the query words. `linear_search` retokenizes every document for every query, so its time grows with the full collection. The numbers depend on this query, generated text, machine, and sanitizer build.
+Both searches returned the same results. The index reads postings for query words. `linear_search` retokenizes every document each time. A common word can still have a long posting list, so these results depend on the query and test data.
 
 ## 6. Threat model
 
-The default policy chain checks the program against an allowlist, blocks configured command text patterns, asks before selected programs, and limits the number of allowed requests in a time window. This can catch mistakes and reject commands the configuration explicitly disallows. It does not constrain what an allowed interpreter can do, so allowing `python3` does not make `python3 -c ...` safe. In this harness, command results are simulated, and the policy chain is not an operating-system sandbox.
+My policy chain checks an allowlist, blocks configured command patterns, asks before selected programs, and limits allowed requests over time. It can reject configured commands, but it does not restrict an allowed interpreter. Allowing `python3` does not make `python3 -c ...` safe. This harness simulates command results and is not an operating-system sandbox.
 
 ## 7. Design change
 
-If this tree were used beyond the assignment, I would replace the plain BST with an AVL tree. The measurement shows why: ordered inserts made height 1,000, compared with 28 for the shuffled input, so ordinary `find` can degrade to a full scan. The assignment asks for an unbalanced BST for the core part, so I kept that behavior. Rotations would be my next change if memory counts could grow and predictable lookup time mattered.
+I would replace the plain BST with an AVL tree if I used this beyond the assignment. My ordered insert test reached height 1,000, so lookup can become a full scan. The assignment asks for an unbalanced BST, so I kept it. Rotations would be my next change if the tree grew and predictable lookup time mattered.
