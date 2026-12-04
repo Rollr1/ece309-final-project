@@ -2,7 +2,7 @@
 
 Author: Noah
 P2/P3 code: my own project files.
-Tools: I used Codex for code review and Claude Opus 5.5 to ask review questions. I built on macOS with CMake and AppleClang. I also used Docker Desktop on my Mac to build and test in Ubuntu 24.04 with GCC 13.3. The Linux build used AddressSanitizer and UndefinedBehaviorSanitizer, with warnings treated as errors. All four ctest groups passed on macOS and Linux.
+Tools: I used Codex for code review and Claude Opus 5.5 to ask review questions. I built it on macOS with CMake and AppleClang. I also used Docker Desktop on my Mac to build and test in Ubuntu 24.04 with GCC 13.3. The Linux build used AddressSanitizer and UndefinedBehaviorSanitizer, with warnings treated as errors. All four ctest groups passed on macOS and Linux.
 
 I wrote the review questions and answers in [structures-review.md](structures-review.md).
 
