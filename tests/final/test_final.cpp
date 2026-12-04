@@ -1,10 +1,10 @@
-// tests/final/test_final.cpp — YOUR TEST SUITE (spec §8).
+// tests/final/test_final.cpp — YOUR TEST SUITE (spec section 8).
 //
 // You need at least 20 tests. The 8 examples below are given and count:
 //   Memory  (4): heap, lru, bst, ctx
 //   Policy  (2): pol x2
 //   Skills  (2): graph, index
-// Write at least 12 more of your own, covering the list in spec §8.
+// Write at least 12 more of your own, covering the list in spec section 8.
 // Name tests <area>_<what> with the areas heap, lru, bst, ctx, pol, graph,
 // index, so the summary groups them.
 //
@@ -42,6 +42,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <random>
 #include <string>
@@ -71,6 +72,14 @@ TEST(heap_empty_throws) {
     try { (void)heap.pop(); } catch (const std::out_of_range&) { pop_threw = true; }
     CHECK(top_threw);
     CHECK(pop_threw);
+}
+
+TEST(heap_custom_comparator) {
+    MinHeap<int, std::greater<int>> heap;
+    for (int value : {3, 1, 4, 2}) heap.push(value);
+    std::vector<int> got;
+    while (!heap.empty()) got.push_back(heap.pop());
+    CHECK_EQ(got, (std::vector<int>{4, 3, 2, 1}));
 }
 
 TEST(heap_topk_edges_and_random) {
@@ -148,8 +157,27 @@ TEST(lru_erase_head_middle_tail_and_stats) {
     CHECK(cache.erase("a"));
     CHECK_EQ(cache.keys_mru_to_lru(), (std::vector<std::string>{"c"}));
     CHECK(!cache.erase("missing"));
+    CHECK(cache.erase("c")); // now it only has one node left
+    CHECK(cache.keys_mru_to_lru().empty());
     CHECK_EQ(cache.stats().hits, std::size_t{0});
     CHECK_EQ(cache.stats().misses, std::size_t{0});
+}
+
+TEST(lru_stats_and_clear) {
+    LruCache<std::string, int> cache(2);
+    CHECK(cache.get("missing") == nullptr);
+    cache.put("a", 1);
+    cache.put("b", 2);
+    REQUIRE(cache.get("a") != nullptr);
+    cache.put("c", 3);
+    CHECK_EQ(cache.stats().hits, std::size_t{1});
+    CHECK_EQ(cache.stats().misses, std::size_t{1});
+    CHECK_EQ(cache.stats().evictions, std::size_t{1});
+    cache.clear();
+    CHECK_EQ(cache.size(), std::size_t{0});
+    CHECK_EQ(cache.stats().hits, std::size_t{1});
+    CHECK_EQ(cache.stats().misses, std::size_t{1});
+    CHECK_EQ(cache.stats().evictions, std::size_t{1});
 }
 
 // Example 3 (bst): removing a node with two children keeps the tree sorted,
@@ -203,9 +231,31 @@ TEST(bst_height_sequential_and_shuffled) {
     CHECK(shuffled.height() < ordered.height());
     std::printf("bst height (1,000 ids): ordered %zu; shuffled %zu\n",
                 ordered.height(), shuffled.height());
+
+    MemoryIndex five_thousand;
+    for (std::uint64_t id = 1; id <= 5000; ++id)
+        REQUIRE(five_thousand.insert(MemoryRecord{id, "x"}));
+    CHECK_EQ(five_thousand.height(), std::size_t{5000});
+    CHECK(five_thousand.find(5000) != nullptr);
 }
 
-// Example 4 (ctx): the worked example in spec §4.4.
+TEST(bst_duplicate_missing_and_small_shape) {
+    MemoryIndex tree;
+    for (std::uint64_t id : {5, 3, 7, 2, 4, 6, 8})
+        REQUIRE(tree.insert(MemoryRecord{id, std::to_string(id)}));
+    CHECK_EQ(tree.height(), std::size_t{3});
+    CHECK(!tree.insert(MemoryRecord{4, "replacement"}));
+    CHECK(tree.find(99) == nullptr);
+    CHECK(!tree.remove(99));
+    CHECK_EQ(tree.find(4)->text, std::string("4"));
+    CHECK_EQ(tree.size(), std::size_t{7});
+
+    std::vector<std::uint64_t> ids;
+    tree.for_each_in_order([&](const MemoryRecord& record) { ids.push_back(record.id); });
+    CHECK_EQ(ids, (std::vector<std::uint64_t>{2, 3, 4, 5, 6, 7, 8}));
+}
+
+// Example 4 (ctx): the worked example in spec section 4.4.
 TEST(ctx_spec_example) {
     std::vector<ContextItem> items{
         {Role::System, 10, false},     // 0  protected
@@ -363,6 +413,90 @@ TEST(graph_order_and_cycle_message) {
     CHECK_EQ(error, std::string("cycle: a -> c -> a"));
 }
 
+TEST(graph_build_edge_and_requirement_cases) {
+    DepGraph graph;
+    CHECK(graph.add_node("a"));
+    CHECK(graph.add_node("b"));
+    CHECK(!graph.add_node("a"));
+    CHECK(!graph.add_edge("missing", "a"));
+    CHECK(graph.add_edge("a", "b"));
+    CHECK(!graph.add_edge("a", "b"));
+    CHECK(graph.add_edge("a", "outside"));
+    CHECK_EQ(graph.node_count(), std::size_t{2});
+    CHECK_EQ(graph.requirements("a"), (std::vector<std::string>{"b", "outside"}));
+    CHECK(graph.requirements("unknown").empty());
+
+    DepGraph chain;
+    for (const char* name : {"x", "y", "z"}) chain.add_node(name);
+    chain.add_edge("x", "y");
+    chain.add_edge("y", "z");
+    std::vector<std::string> order;
+    std::string error;
+    REQUIRE(chain.order_from("x", &order, &error));
+    CHECK_EQ(order, (std::vector<std::string>{"z", "y", "x"}));
+}
+
+TEST(graph_self_cycle_three_cycle_and_missing) {
+    DepGraph self;
+    self.add_node("a");
+    self.add_edge("a", "a");
+    std::vector<std::string> order;
+    std::string error;
+    CHECK(!self.order_from("a", &order, &error));
+    CHECK_EQ(error, std::string("cycle: a -> a"));
+
+    DepGraph cycle;
+    for (const char* name : {"a", "b", "c"}) cycle.add_node(name);
+    cycle.add_edge("a", "b");
+    cycle.add_edge("b", "c");
+    cycle.add_edge("c", "a");
+    CHECK(!cycle.order_from("a", &order, &error));
+    CHECK_EQ(error, std::string("cycle: a -> b -> c -> a"));
+    CHECK(!cycle.order_from("gone", &order, &error));
+    CHECK_EQ(error, std::string("unknown: gone"));
+
+    DepGraph cycle_below_root;
+    for (const char* name : {"root", "b", "c"}) cycle_below_root.add_node(name);
+    cycle_below_root.add_edge("root", "b");
+    cycle_below_root.add_edge("b", "c");
+    cycle_below_root.add_edge("c", "b");
+    CHECK(!cycle_below_root.order_from("root", &order, &error));
+    CHECK_EQ(error, std::string("cycle: b -> c -> b"));
+
+    DepGraph missing;
+    missing.add_node("owner");
+    missing.add_edge("owner", "absent");
+    CHECK(!missing.order_from("owner", &order, &error));
+    CHECK_EQ(error, std::string("missing: absent (required by owner)"));
+}
+
+TEST(graph_dependents_are_sorted_by_level_and_handle_cycles) {
+    DepGraph graph;
+    for (const char* name : {"base", "alpha", "zeta", "child-a", "child-z"})
+        graph.add_node(name);
+    graph.add_edge("alpha", "base");
+    graph.add_edge("zeta", "base");
+    graph.add_edge("child-a", "alpha");
+    graph.add_edge("child-z", "zeta");
+    graph.add_edge("base", "child-a"); // makes a cycle; base should not show up again
+    CHECK_EQ(graph.dependents("base"),
+             (std::vector<std::string>{"alpha", "zeta", "child-a", "child-z"}));
+    CHECK(graph.dependents("unknown").empty());
+}
+
+TEST(graph_long_chain) {
+    DepGraph graph;
+    for (int i = 0; i < 5000; ++i) graph.add_node(std::to_string(i));
+    for (int i = 0; i < 4999; ++i)
+        CHECK(graph.add_edge(std::to_string(i), std::to_string(i + 1)));
+    std::vector<std::string> order;
+    std::string error;
+    REQUIRE(graph.order_from("0", &order, &error));
+    CHECK_EQ(order.size(), std::size_t{5000});
+    CHECK_EQ(order.front(), std::string("4999"));
+    CHECK_EQ(order.back(), std::string("0"));
+}
+
 // Example 8 (index): rank by number of distinct query words; ties go to the
 // smaller doc id.
 TEST(index_ranking_and_ties) {
@@ -377,8 +511,58 @@ TEST(index_ranking_and_ties) {
     CHECK_EQ(*ix.postings("numbers"), (std::vector<std::size_t>{0, 1}));
 }
 
+TEST(index_distinct_words_and_empty_results) {
+    SkillIndex index;
+    index.add(4, "csv csv report");
+    REQUIRE(index.postings("csv") != nullptr);
+    CHECK_EQ(*index.postings("csv"), (std::vector<std::size_t>{4}));
+    CHECK_EQ(index.search("CSV csv", 5), (std::vector<std::size_t>{4}));
+    CHECK(index.search("", 5).empty());
+    CHECK(index.search("unknown", 5).empty());
+    CHECK(index.search("csv", 0).empty());
+}
+
+TEST(index_timing_scaling) {
+    const std::vector<std::size_t> sizes{100, 1000, 5000};
+    const std::string query = "needle group7";
+    const std::size_t repeats = 20;
+    std::size_t sink = 0;
+
+    for (const std::size_t doc_count : sizes) {
+        std::vector<std::string> docs;
+        SkillIndex index;
+        docs.reserve(doc_count);
+        for (std::size_t i = 0; i < doc_count; ++i) {
+            std::string text = "record group" + std::to_string(i % 100) +
+                               " value" + std::to_string(i % 13);
+            if (i % 100 == 0) text += " needle";
+            docs.push_back(std::move(text));
+            index.add(i, docs.back());
+        }
+
+        CHECK_EQ(index.search(query, 10), linear_search(docs, query, 10));
+        const auto index_start = std::chrono::steady_clock::now();
+        for (std::size_t i = 0; i < repeats; ++i)
+            sink += index.search(query, 10).size();
+        const auto index_end = std::chrono::steady_clock::now();
+
+        const auto linear_start = std::chrono::steady_clock::now();
+        for (std::size_t i = 0; i < repeats; ++i)
+            sink += linear_search(docs, query, 10).size();
+        const auto linear_end = std::chrono::steady_clock::now();
+
+        const double index_us = std::chrono::duration<double, std::micro>(
+                                    index_end - index_start).count() / repeats;
+        const double linear_us = std::chrono::duration<double, std::micro>(
+                                     linear_end - linear_start).count() / repeats;
+        std::printf("index timing (%zu docs): index %.2f us/query, linear %.2f us/query\n",
+                    doc_count, index_us, linear_us);
+    }
+    CHECK(sink > 0);
+}
+
 // =========================================================================
-// Your tests (at least 12 more). Spec §8 lists what they must cover.
+// Your tests (at least 12 more). Spec section 8 lists what they must cover.
 // =========================================================================
 
 int main(int argc, char** argv) { return mt::run_all(argc, argv); }
