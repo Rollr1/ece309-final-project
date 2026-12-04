@@ -72,7 +72,7 @@ Everything else is provided, including:
 
 > **Platform requirement.** As before, build and test on Linux (department machines, WSL2, or a Linux VM). The grader runs on Linux with AddressSanitizer. macOS mostly works, but leak detection is unavailable there, so run your final check on Linux.
 
-Your design log must say which tools you used and for what. 
+> **AI use.** The course AI policy applies (see the syllabus). You may use AI tools to explain concepts and compiler errors and to help you debug code **you wrote**. You may **not** use them to generate the graded data structures listed above. Your design log must say which tools you used and for what. You may be asked to explain or change any part of your code in person (§8).
 
 ---
 
@@ -532,7 +532,7 @@ Write **at least 12 more**. Read the examples first: they show how to build each
 7. **Index:** postings once per document; ranking and tie-breaking. **Print** the average time per query for your `search` and for `linear_search` on 100, 1,000 and 5,000 generated documents (use `std::chrono::steady_clock`).
 
 **Design log (`docs/design-log-final.md`):** 700–1,000 words in Markdown. A template is in the starter. Cover:
-* **At the top:** whether you used your own P2/P3 or the references, and which tools you used and for what.
+* **At the top:** whether you used your own P2/P3 or the references, and which tools (including AI assistants) you used and for what.
 * **LRU cache:** list every pointer change in (a) a `get` hit on a middle node and (b) a `put` that evicts. Use them to argue that both operations are O(1).
 * **Heap:** why `top_k` is O(n log k), not O(n log n). Include one measurement against a full sort.
 * **BST:** your two printed heights. Why do sequential ids make the tree degenerate, and what does that do to `find`? What would fix it?
@@ -541,7 +541,7 @@ Write **at least 12 more**. Read the examples first: they show how to build each
 * **Threat model:** in 3–5 sentences, what the default policy chain defends against and what it does *not*. Hint: `python3` is on the allowlist.
 * **One thing you would design differently** in hindsight.
 
-
+**Oral check-in.** You may be asked to explain any part of your code, or to change a small piece of it on the spot (for example, "make the cache evict the *most* recently used entry"). "The AI wrote it" is not a valid answer.
 
 **Submission.** Upload both files to the Moodle assignment before the deadline:
 * **github.txt:** the URL of your GitHub repository. Make sure the course staff can open it.
